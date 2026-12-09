@@ -1,0 +1,14 @@
+# project  configured on Wed Dec  9 16:31:18 2026 by
+# waf 2.1.4 (abi 20, python 30d12f0 on linux)
+# using /home/dorus/.local/share/pebble-sdk/SDKs/current/sdk-core/pebble/waf configure
+#
+----------------------------------------
+Setting top to
+/mnt/h/MIJN BESTANDEN/MIJN DOCUMENTEN/Loek/pebble pageturner/pebble
+----------------------------------------
+Setting out to
+/mnt/h/MIJN BESTANDEN/MIJN DOCUMENTEN/Loek/pebble pageturner/pebble/build
+----------------------------------------
+Checking for program 'webpack'
+/home/dorus/.local/share/pebble-sdk/SDKs/current/node_modules/.bin/webpack
+find program=['webpack'] paths=['/home/dorus/.local/share/pebble-sdk/SDKs/current/node_modules/.bin'] var='WEBPACK' -> ['/home/dorus/.local/share/pebble-sdk/SDKs/current/node_modules/.bin/webpack']

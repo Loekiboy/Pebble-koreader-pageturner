@@ -1,0 +1,61 @@
+{
+  "name": "koreader-pageturner",
+  "author": "koreader-pageturner",
+  "version": "1.0.0",
+  "keywords": ["pebble-app"],
+  "private": true,
+  "dependencies": {
+    "@rebble/clay": "^1.1.0"
+  },
+  "pebble": {
+    "displayName": "KOReader Page Turner",
+    "uuid": "ecff4e24-c550-4e2c-a604-9510e5c4eac9",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "capabilities": [
+      "configurable"
+    ],
+    "messageKeys": [
+      "CMD",
+      "N",
+      "SEQ",
+      "OK",
+      "READER",
+      "PAGE",
+      "TOTAL",
+      "PCT",
+      "CHAPTER",
+      "LEFT",
+      "TITLE",
+      "LIGHT",
+      "BAT",
+      "ERR",
+      "ReaderIP",
+      "ReaderPort",
+      "VibrateOnSuccess",
+      "WristFlick",
+      "SwapButtons"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MENU_ICON",
+          "file": "images/icon.png",
+          "menuIcon": true
+        }
+      ]
+    }
+  }
+}
