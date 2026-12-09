@@ -18,6 +18,7 @@ Then you enter the e-reader's address once in the app settings (section 3).
 |--------|------|
 | `koreader/pebbleturner.koplugin` | KOReader plugin: tiny web server that turns pages and returns the reading state |
 | `pebble/` | Pebble app "KOReader Page Turner" (C + PebbleKit JS), see `pebble/README.md` |
+| `appstore/` | Rebble/Pebble app store submission: listing text, icons, banner, screenshots and `.pbw` |
 | `tools/mock_reader.py` | Fake e-reader for testing the app in the emulator |
 | `tools/test_plugin.py` | Tests the plugin's server outside KOReader: `uv run --with lupa python tools/test_plugin.py` |
 | `tools/test_pkjs.js` | Tests the phone script with fake Pebble/XHR: `node tools/test_pkjs.js` |
@@ -96,18 +97,9 @@ the app settings too.
 
 ### 1.5 Test the plugin from your phone
 
-Connect your phone to the same Wi-Fi network and open this in the phone's browser:
+Connect your phone to the same Wi-Fi network as the ereader.
 
-```
-http://<reader-ip>:8765/status
-```
-
-For example `http://192.168.1.42:8765/status`. You should see a JSON reply with the current
-page. You can also open `http://<reader-ip>:8765/next` to turn one page.
-
-If this works, the e-reader side is ready and the watch app can reach it.
-
-### 1.6 Give the e-reader a fixed address (recommended)
+### 1.6 Give the e-reader a fixed address (optional)
 
 The plugin's address can change when the e-reader reconnects to Wi-Fi. In your router, give the
 e-reader a **DHCP reservation** (a fixed IP) so you only have to enter the address once.
@@ -116,14 +108,13 @@ e-reader a **DHCP reservation** (a fixed IP) so you only have to enter the addre
 
 Do this on the phone that is paired with your Pebble.
 
+Open this link and install the app: https://apps.repebble.com/bc6a5f53e15347d1bc74806e
+
+**or:**
+
 1. Open the **Pebble app** on your phone.
-2. Make sure your watch is connected (the app shows it as connected).
-3. Open the app store: tap the **+** button (bottom right) and choose **Apps** /
-   **Get Apps** / **Store**. (The exact label depends on your Pebble app version; the **+**
-   button is the same place where you browse watchfaces.)
-4. Search for **KOReader Page Turner**.
-5. Open the listing and tap **Install** (or **Add**).
-6. Wait until the app has been installed on the watch. It now appears in the watch's app list.
+2. Search for **KOReader Page Turner**.
+3. Open the listing and tap **Install** (or **Add**).
 
 Open the app on the watch once to check that it starts.
 
