@@ -68,7 +68,23 @@ Open the settings in the Pebble app on your phone: *Apps → KOReader Page Turne
 The watch stores the vibration, wrist-flick and button settings itself. The IP address and
 port stay on the phone (localStorage).
 
-## Build and install
+## Install
+
+The normal way to install is from the **Pebble app store** (Rebble). You do not need the SDK
+for this.
+
+1. Open the **Pebble app** on your phone and make sure the watch is connected.
+2. Tap the **+** button (bottom right) and choose **Apps** / **Get Apps**.
+3. Search for **KOReader Page Turner**, open the listing and tap **Install**.
+4. Wait until the app appears on the watch.
+
+Now open the app's settings in the Pebble app (**Apps → KOReader Page Turner → Settings**) and
+enter the e-reader's IP address; see the [main README](../README.md) for the complete setup.
+
+If the app is not in the store yet, install the `.pbw` manually: put it on your phone and
+choose **Share → Pebble**.
+
+## Build from source
 
 You need the Pebble SDK 4.9.x with the `pebble` tool 5.x. See developer.repebble.com.
 
@@ -81,9 +97,8 @@ pebble package install @rebble/clay   # once; already listed in package.json
 pebble build
 ```
 
-The easiest way to install on the Pebble Time 2 via your iPhone: get the `.pbw` file
-onto the iPhone (AirDrop, or save it in Files) and choose **Share → Pebble**. The Pebble
-app then installs it on the watch.
+After building, install the `.pbw` on your iPhone (AirDrop, or save it in Files) and choose
+**Share → Pebble**. The Pebble app then installs it on the watch.
 
 Via the developer connection:
 
