@@ -32,7 +32,7 @@ a status message to the watch. Commands use their own requests and never wait fo
 | DOWN                  | next page                   | next chapter          |
 | SELECT (middle)       | next page *                 | frontlight on/off     |
 | UP                    | previous page               | previous chapter      |
-| BACK                  | previous page               | exit the app (~1.5 s, system) |
+| BACK                  | previous page               | exit the app (hold 0.5 s)     |
 
 \* When the e-reader is in the file browser ("No book open"), SELECT opens the last book you read.
 
@@ -62,7 +62,7 @@ Open the settings in the Pebble app on your phone: *Apps → KOReader Page Turne
 | E-reader IP address              | (empty)   | Shown in KOReader → Settings → Network → Pebble page turner. You may also enter `ip:port`. |
 | Port                             | 8765      | Port of the plugin. |
 | Short vibration on success       | off       | A short 30 ms tap on each successful action. On an error the watch always vibrates twice. |
-| Wrist flick = next page          | off       | Flick or tap your wrist to turn to the next page. After each flick the watch ignores new flicks for 1.2 s. |
+| Gesture = next page              | Off       | **Wrist turn**: quickly rotate your forearm (30–70°, set with **Wrist turn sensitivity**, default 4 ≈ 40°). **Shake**: shake your wrist; set how hard with **Shake sensitivity** (1–5). After each gesture the watch ignores new ones for 1 s. |
 | Swap buttons                     | off       | UP becomes "next", DOWN becomes "previous". |
 
 The watch stores the vibration, wrist-flick and button settings itself. The IP address and
@@ -162,4 +162,4 @@ Phone to watch: `CMD`, `SEQ`, `OK`, `READER`, `PAGE`, `TOTAL`, `PCT`,
 Live update pushes are status messages with `CMD` 0 and `SEQ` 0. `SEQ` 0 acknowledges no
 command, so a push never ends the optimistic display of a page turn that is still on its way.
 
-Settings: `ReaderIP`, `ReaderPort`, `VibrateOnSuccess`, `WristFlick`, `SwapButtons`.
+Settings: `ReaderIP`, `ReaderPort`, `VibrateOnSuccess`, `GestureMode`, `TurnSensitivity`, `ShakeSensitivity`, `SwapButtons`.

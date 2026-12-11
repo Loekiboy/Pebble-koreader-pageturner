@@ -44,7 +44,9 @@
       "ReaderIP",
       "ReaderPort",
       "VibrateOnSuccess",
-      "WristFlick",
+      "GestureMode",
+      "ShakeSensitivity",
+      "TurnSensitivity",
       "SwapButtons"
     ],
     "resources": {

@@ -138,7 +138,7 @@ Open the app on the watch once to check that it starts.
 The other settings are optional:
 
 - **Short vibration on success** — a short tap for every successful action.
-- **Wrist flick = next page** — turn the page by flicking your wrist.
+- **Gesture = next page** — turn the page by rotating your wrist ~90° (flick) or by shaking it, with adjustable shake sensitivity.
 - **Swap buttons** — make UP "next" and DOWN "previous".
 
 ## 4. Use it
@@ -148,7 +148,7 @@ The other settings are optional:
 | Down | next page | next chapter |
 | Select | next page (or open last book) | frontlight on/off |
 | Up | previous page | previous chapter |
-| Back | previous page | exit app (hold ~1.5 s) |
+| Back | previous page | exit app (hold 0.5 s) |
 
 When the e-reader is in the file browser ("No book open"), **Select** opens the last book you read.
 

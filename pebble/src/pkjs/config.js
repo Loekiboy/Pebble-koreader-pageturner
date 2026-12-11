@@ -60,11 +60,36 @@ module.exports = [
         defaultValue: false
       },
       {
-        type: 'toggle',
-        messageKey: 'WristFlick',
-        label: 'Wrist flick = next page',
-        description: 'Flick or tap your wrist to turn to the next page (uses a little more battery).',
-        defaultValue: false
+        type: 'select',
+        messageKey: 'GestureMode',
+        label: 'Gesture = next page',
+        description: 'Wrist turn: quickly rotate your forearm about 90° (like turning a key) and back. Shake: shake your wrist. Uses a little more battery.',
+        defaultValue: '0',
+        options: [
+          { label: 'Off', value: '0' },
+          { label: 'Wrist turn (flick)', value: '1' },
+          { label: 'Shake', value: '2' }
+        ]
+      },
+      {
+        type: 'slider',
+        messageKey: 'TurnSensitivity',
+        label: 'Wrist turn sensitivity',
+        description: '1 = about 70° turn needed, 5 = about 30° is enough. Only used with Wrist turn.',
+        defaultValue: 4,
+        min: 1,
+        max: 5,
+        step: 1
+      },
+      {
+        type: 'slider',
+        messageKey: 'ShakeSensitivity',
+        label: 'Shake sensitivity',
+        description: '1 = needs a hard shake, 5 = a light shake is enough. Only used with Shake.',
+        defaultValue: 3,
+        min: 1,
+        max: 5,
+        step: 1
       },
       {
         type: 'toggle',

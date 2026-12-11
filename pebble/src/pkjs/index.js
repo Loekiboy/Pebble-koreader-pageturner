@@ -658,7 +658,9 @@ Pebble.addEventListener('webviewclosed', function (e) {
 
   sendToWatch({
     VibrateOnSuccess: bool('VibrateOnSuccess'),
-    WristFlick: bool('WristFlick'),
+    GestureMode: parseInt(val('GestureMode'), 10) || 0,
+    TurnSensitivity: parseInt(val('TurnSensitivity'), 10) || 4,
+    ShakeSensitivity: parseInt(val('ShakeSensitivity'), 10) || 3,
     SwapButtons: bool('SwapButtons')
   });
 

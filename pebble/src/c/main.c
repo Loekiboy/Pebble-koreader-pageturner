@@ -7,7 +7,9 @@
  *   DOWN / SELECT  : next page          long DOWN   : next chapter
  *   UP             : previous page      long UP     : previous chapter
  *   long SELECT    : toggle frontlight  SELECT when no book is open: open last book
- *   BACK           : previous page      hold BACK   : exit the app (system, ~1.5 s)
+ *   BACK           : previous page      hold BACK   : exit the app (0.5 s)
+ *
+ * Optional gesture (settings): wrist turn (rotate forearm ~90 deg) or shake = next page.
  *
  * Short presses act on release; holds act once the hold time is reached.
  */
@@ -30,12 +32,23 @@ enum {
 #define PKEY_VIBRATE_OK 1
 #define PKEY_WRIST_FLICK 2
 #define PKEY_SWAP_BUTTONS 3
+#define PKEY_GESTURE_MODE 4
+#define PKEY_SHAKE_SENS 5
+#define PKEY_TURN_SENS 6
+
+enum { GESTURE_OFF = 0, GESTURE_TURN = 1, GESTURE_SHAKE = 2 };
 
 #define QUEUE_LEN 8
 #define MAX_N 20
 #define LONG_PRESS_MS 450   /* hold UP/DOWN/SELECT: chapter / frontlight */
 #define REFRESH_MS 60000
-#define FLICK_DEBOUNCE_MS 1200
+#define FLICK_DEBOUNCE_MS 1000
+#define BACK_EXIT_MS 500
+/* Accelerometer gesture tuning (25 Hz sampling, 1 g = ~1000) */
+#define ACC_HZ ACCEL_SAMPLING_25HZ
+#define ACC_BATCH 5
+#define TURN_WINDOW 15            /* samples looked back (~600 ms) */
+#define TURN_MIN_XZ 300           /* enough gravity in the X/Z plane to measure roll */
 #define RETRY_DELAY_MS 300
 #define PENDING_TIMEOUT_MS 8000
 #define TOAST_MS 2500
@@ -81,7 +94,9 @@ static char s_toast_buf[96];
 
 /* Settings (persisted) */
 static bool s_vibrate_ok = false;
-static bool s_wrist_flick = false;
+static int s_gesture_mode = GESTURE_OFF;
+static int s_shake_sens = 3;      /* 1 (least) .. 5 (most sensitive) */
+static int s_turn_sens = 4;       /* 1 (least) .. 5 (most sensitive) */
 static bool s_swap_buttons = false;
 
 /* Reader state as last reported */
@@ -116,9 +131,13 @@ static AppTimer *s_refresh_timer = NULL;
 static AppTimer *s_pending_timer = NULL;
 static AppTimer *s_toast_timer = NULL;
 
-/* Wrist flick */
-static bool s_flick_subscribed = false;
+/* Gestures */
+static bool s_accel_subscribed = false;
 static uint64_t s_last_flick_ms = 0;
+static int32_t s_turn_hist[TURN_WINDOW];
+static int s_turn_count = 0;
+static bool s_turn_armed = true;
+static uint64_t s_shake_peak_ms = 0;
 
 /* ---------------------------------------------------------------------------
  * Helpers
@@ -698,17 +717,42 @@ static void prv_raw_up(ClickRecognizerRef recognizer, void *context) {
 }
 
 /*
- * BACK is special. The firmware refuses raw and long-click handlers on BACK for
- * installed (non-system) apps, so an app cannot see both the press and the
- * release, nor run its own hold timer. Holding BACK is handled by the system
- * instead: it force-quits the app after 1.5 s (FORCE_QUIT_HOLD_MS in PebbleOS);
- * the app is gone before the release, so no page is turned.
- *
- * A multi-click subscription with min = max = 1 makes the click recognizer
- * report BACK on *release* (with no extra delay), so "previous page" never
- * fires while the button is still held.
+ * BACK is special: the firmware refuses raw and long-click handlers on BACK for
+ * installed apps (the system itself force-quits after 1.5 s).
  */
+static AppTimer *s_back_timer = NULL;
+static bool s_back_down = false;
+
+static void prv_back_exit_cb(void *context) {
+  s_back_timer = NULL;
+  if (s_back_down) {
+    window_stack_pop_all(false); /* held 0.5 s: leave the app */
+  }
+}
+
+/*
+ * Repeating single click on BACK fires on *press* (that is allowed for apps),
+ * so we can start our own 0.5 s exit timer. The release is reported by the
+ * multi-click recognizer below; a short press turns the page there.
+ */
+static void prv_back_press(ClickRecognizerRef recognizer, void *context) {
+  if (click_number_of_clicks_counted(recognizer) > 1) {
+    return; /* auto-repeat while held */
+  }
+  s_back_down = true;
+  if (s_back_timer) {
+    app_timer_reschedule(s_back_timer, BACK_EXIT_MS);
+  } else {
+    s_back_timer = app_timer_register(BACK_EXIT_MS, prv_back_exit_cb, NULL);
+  }
+}
+
 static void prv_back_release(ClickRecognizerRef recognizer, void *context) {
+  s_back_down = false;
+  if (s_back_timer) {
+    app_timer_cancel(s_back_timer);
+    s_back_timer = NULL;
+  }
   prv_short_press(BUTTON_ID_BACK);
 }
 
@@ -716,29 +760,129 @@ static void prv_click_config_provider(void *context) {
   for (int i = 0; i < 3; i++) { /* UP, SELECT, DOWN */
     window_raw_click_subscribe(s_buttons[i].id, prv_raw_down, prv_raw_up, &s_buttons[i]);
   }
+  window_single_repeating_click_subscribe(BUTTON_ID_BACK, 1000, prv_back_press);
   window_multi_click_subscribe(BUTTON_ID_BACK, 1, 1, 0, false, prv_back_release);
 }
 
 /* ---------------------------------------------------------------------------
- * Wrist flick (accelerometer tap)
+ * Gestures (accelerometer data service)
  * ------------------------------------------------------------------------- */
-static void prv_tap_handler(AccelAxisType axis, int32_t direction) {
-  uint64_t now = prv_now_ms();
-  if (now - s_last_flick_ms < FLICK_DEBOUNCE_MS) {
-    return;
-  }
+static bool prv_gesture_cooldown(uint64_t now) {
+  return now - s_last_flick_ms < FLICK_DEBOUNCE_MS;
+}
+
+static void prv_gesture_fire(uint64_t now) {
   s_last_flick_ms = now;
   prv_action_page(true);
 }
 
+/* Signed difference between two TRIG angles, wrapped to +-half a turn */
+static int32_t prv_angle_diff(int32_t a, int32_t b) {
+  int32_t d = (a - b) % TRIG_MAX_ANGLE;
+  if (d > TRIG_MAX_ANGLE / 2) d -= TRIG_MAX_ANGLE;
+  if (d < -TRIG_MAX_ANGLE / 2) d += TRIG_MAX_ANGLE;
+  return d;
+}
+
+/*
+ * Wrist turn: rotating the forearm moves gravity between the watch's Z axis
+ * (screen) and X axis (3-9 o'clock); Y runs along the arm. We track the roll
+ * angle in the X/Z plane and fire when it changes by the sensitivity's angle
+ * within ~0.6 s. Slow drifts (changing reading position) never get that fast, and
+ * samples with the arm pointing up/down (little gravity in X/Z) are ignored.
+ * After firing, the arm must come to rest again before the next turn counts,
+ * so turning back does not turn a second page.
+ */
+static void prv_turn_sample(const AccelData *a, uint64_t now) {
+  int32_t x = a->x, z = a->z;
+  if (x * x + z * z < TURN_MIN_XZ * TURN_MIN_XZ) {
+    s_turn_count = 0;  /* roll is meaningless here: restart history */
+    return;
+  }
+  int32_t ang = atan2_lookup((int16_t)x, (int16_t)(-z));
+
+  if (s_turn_count < TURN_WINDOW) {
+    s_turn_hist[s_turn_count++] = ang;
+  } else {
+    memmove(s_turn_hist, s_turn_hist + 1, sizeof(int32_t) * (TURN_WINDOW - 1));
+    s_turn_hist[TURN_WINDOW - 1] = ang;
+  }
+
+  int32_t max_dev = 0;
+  for (int i = 0; i < s_turn_count - 1; i++) {
+    int32_t d = prv_angle_diff(ang, s_turn_hist[i]);
+    if (d < 0) d = -d;
+    if (d > max_dev) max_dev = d;
+  }
+
+  static const int32_t angles[5] = { 70, 58, 48, 40, 32 };
+  int sens = s_turn_sens < 1 ? 1 : (s_turn_sens > 5 ? 5 : s_turn_sens);
+  const int32_t fire = TRIG_MAX_ANGLE * angles[sens - 1] / 360;
+  const int32_t rest = fire / 2;
+
+  if (!s_turn_armed) {
+    /* re-arm once the whole window is steady again and the cooldown passed */
+    if (s_turn_count == TURN_WINDOW && max_dev < rest && !prv_gesture_cooldown(now)) {
+      s_turn_armed = true;
+    }
+    return;
+  }
+  if (max_dev >= fire && !prv_gesture_cooldown(now)) {
+    s_turn_armed = false;
+    prv_gesture_fire(now);
+  }
+}
+
+/*
+ * Shake: two strong acceleration peaks (well above 1 g) within 0.6 s.
+ * Sensitivity 1..5 sets the peak threshold.
+ */
+static void prv_shake_sample(const AccelData *a, uint64_t now) {
+  static const int32_t thresholds[5] = { 2600, 2200, 1900, 1650, 1400 };
+  int sens = s_shake_sens < 1 ? 1 : (s_shake_sens > 5 ? 5 : s_shake_sens);
+  int32_t thr = thresholds[sens - 1];
+  int32_t m2 = (int32_t)a->x * a->x + (int32_t)a->y * a->y + (int32_t)a->z * a->z;
+  if (m2 < thr * thr || prv_gesture_cooldown(now)) {
+    return;
+  }
+  uint64_t since = now - s_shake_peak_ms;
+  if (since >= 80 && since <= 600) {
+    s_shake_peak_ms = 0;
+    prv_gesture_fire(now);
+  } else if (since > 600) {
+    s_shake_peak_ms = now;
+  }
+}
+
+static void prv_accel_handler(AccelData *data, uint32_t num_samples) {
+  uint64_t now = prv_now_ms();
+  for (uint32_t i = 0; i < num_samples; i++) {
+    if (data[i].did_vibrate) {
+      continue;  /* our own vibration would look like a shake */
+    }
+    /* spread the batch over time so the timing checks stay sane */
+    uint64_t t = now - (uint64_t)(num_samples - 1 - i) * (1000 / 25);
+    if (s_gesture_mode == GESTURE_TURN) {
+      prv_turn_sample(&data[i], t);
+    } else if (s_gesture_mode == GESTURE_SHAKE) {
+      prv_shake_sample(&data[i], t);
+    }
+  }
+}
+
 static void prv_update_flick_subscription(void) {
-  if (s_wrist_flick && !s_flick_subscribed) {
-    s_last_flick_ms = prv_now_ms(); /* ignore a tap right after enabling */
-    accel_tap_service_subscribe(prv_tap_handler);
-    s_flick_subscribed = true;
-  } else if (!s_wrist_flick && s_flick_subscribed) {
-    accel_tap_service_unsubscribe();
-    s_flick_subscribed = false;
+  bool want = s_gesture_mode != GESTURE_OFF;
+  if (want && !s_accel_subscribed) {
+    s_last_flick_ms = prv_now_ms(); /* ignore movement right after enabling */
+    s_turn_count = 0;
+    s_turn_armed = false;
+    s_shake_peak_ms = 0;
+    accel_data_service_subscribe(ACC_BATCH, prv_accel_handler);
+    accel_service_set_sampling_rate(ACC_HZ);
+    s_accel_subscribed = true;
+  } else if (!want && s_accel_subscribed) {
+    accel_data_service_unsubscribe();
+    s_accel_subscribed = false;
   }
 }
 
@@ -747,7 +891,17 @@ static void prv_update_flick_subscription(void) {
  * ------------------------------------------------------------------------- */
 static void prv_load_settings(void) {
   s_vibrate_ok = persist_exists(PKEY_VIBRATE_OK) ? persist_read_bool(PKEY_VIBRATE_OK) : false;
-  s_wrist_flick = persist_exists(PKEY_WRIST_FLICK) ? persist_read_bool(PKEY_WRIST_FLICK) : false;
+  if (persist_exists(PKEY_GESTURE_MODE)) {
+    s_gesture_mode = persist_read_int(PKEY_GESTURE_MODE);
+  } else if (persist_exists(PKEY_WRIST_FLICK) && persist_read_bool(PKEY_WRIST_FLICK)) {
+    s_gesture_mode = GESTURE_TURN; /* old "wrist flick" toggle was on */
+  }
+  if (persist_exists(PKEY_TURN_SENS)) {
+    s_turn_sens = persist_read_int(PKEY_TURN_SENS);
+  }
+  if (persist_exists(PKEY_SHAKE_SENS)) {
+    s_shake_sens = persist_read_int(PKEY_SHAKE_SENS);
+  }
   s_swap_buttons = persist_exists(PKEY_SWAP_BUTTONS) ? persist_read_bool(PKEY_SWAP_BUTTONS) : false;
 }
 
@@ -762,11 +916,24 @@ static bool prv_handle_settings(DictionaryIterator *iter) {
     persist_write_bool(PKEY_VIBRATE_OK, s_vibrate_ok);
     any = true;
   }
-  t = dict_find(iter, MESSAGE_KEY_WristFlick);
+  t = dict_find(iter, MESSAGE_KEY_GestureMode);
   if (t) {
-    s_wrist_flick = prv_tuple_int(t) != 0;
-    persist_write_bool(PKEY_WRIST_FLICK, s_wrist_flick);
+    int m = prv_tuple_int(t);
+    s_gesture_mode = (m == GESTURE_TURN || m == GESTURE_SHAKE) ? m : GESTURE_OFF;
+    persist_write_int(PKEY_GESTURE_MODE, s_gesture_mode);
     prv_update_flick_subscription();
+    any = true;
+  }
+  t = dict_find(iter, MESSAGE_KEY_TurnSensitivity);
+  if (t) {
+    s_turn_sens = prv_tuple_int(t);
+    persist_write_int(PKEY_TURN_SENS, s_turn_sens);
+    any = true;
+  }
+  t = dict_find(iter, MESSAGE_KEY_ShakeSensitivity);
+  if (t) {
+    s_shake_sens = prv_tuple_int(t);
+    persist_write_int(PKEY_SHAKE_SENS, s_shake_sens);
     any = true;
   }
   t = dict_find(iter, MESSAGE_KEY_SwapButtons);
@@ -1073,7 +1240,8 @@ static void prv_deinit(void) {
   if (s_retry_timer) app_timer_cancel(s_retry_timer);
   if (s_pending_timer) app_timer_cancel(s_pending_timer);
   if (s_toast_timer) app_timer_cancel(s_toast_timer);
-  s_refresh_timer = s_retry_timer = s_pending_timer = s_toast_timer = NULL;
+  if (s_back_timer) app_timer_cancel(s_back_timer);
+  s_refresh_timer = s_retry_timer = s_pending_timer = s_toast_timer = s_back_timer = NULL;
   for (int i = 0; i < 3; i++) {
     if (s_buttons[i].timer) {
       app_timer_cancel(s_buttons[i].timer);
@@ -1081,9 +1249,9 @@ static void prv_deinit(void) {
     }
   }
 
-  if (s_flick_subscribed) {
-    accel_tap_service_unsubscribe();
-    s_flick_subscribed = false;
+  if (s_accel_subscribed) {
+    accel_data_service_unsubscribe();
+    s_accel_subscribed = false;
   }
   tick_timer_service_unsubscribe();
   connection_service_unsubscribe();

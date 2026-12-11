@@ -1,0 +1,17 @@
+{
+  "name": "flick-logger",
+  "author": "koreader-pageturner",
+  "version": "1.0.0",
+  "keywords": ["pebble-app"],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Flick Logger",
+    "uuid": "5b0f6a2e-8d1c-4c7e-9b3a-2f61d0e4a7c9",
+    "sdkVersion": "3",
+    "targetPlatforms": ["basalt", "chalk", "diorite", "emery", "flint", "gabbro"],
+    "watchapp": { "watchface": false },
+    "messageKeys": [],
+    "resources": { "media": [] }
+  }
+}
