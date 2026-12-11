@@ -15,6 +15,8 @@ appstore/
     icon-small-48.png                store small icon, 48×48
     icon-512.png                     master icon, for future use
     banner-720x320.png               marketing banner, 720×320
+    banner-1440x640.png              same banner at 2x
+  src/                               device pictures and frames the banner is built from
   screenshots/
     basalt.png                       144×168
     chalk.png                        180×180
@@ -75,11 +77,14 @@ emulator with `tools/mock_reader.py` as the e-reader.
 ## Rebuilding the assets
 
 ```sh
-python3 tools/make_appstore_assets.py
+uv run --with pillow python tools/make_store_icons.py    # icon-512, icon-large-144, icon-small-48
+uv run --with pillow python tools/make_device_frames.py  # appstore/src/*_original.* -> transparent frames + frames.json
+uv run --with pillow python tools/make_store_banner.py   # banner-720x320, banner-1440x640
 ```
 
-This regenerates the icons and banner, and uses `appstore/screenshots/emery.png`
-for the banner. It needs Pillow (`python3 -m pip install pillow`).
+The icons and banner only use colours from the Pebble 64-colour palette (the
+device pictures keep their own colours). The banner uses Bahnschrift from
+`C:/Windows/Fonts`.
 
 The screenshots were made with the Pebble emulator:
 
